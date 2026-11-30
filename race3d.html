@@ -139,7 +139,7 @@ var ov=document.getElementById('ov'),cx=ov.getContext('2d'),fx=document.getEleme
 var st={mode:'intro',t:0,paused:false,pick:null,lead:null,lastLead:0,landed:{},points:false,sound:true,said:{},tri:0,cam:null,focus:null,ev:[],ready:false};
 var P=[],BYID={};
 function $(i){return document.getElementById(i);}
-function resize(){dpr=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;[ov,fx].forEach(function(c){c.width=W*dpr;c.height=H*dpr;c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});}
+function resize(){dpr=Math.min(1.5,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;[ov,fx].forEach(function(c){c.width=W*dpr;c.height=H*dpr;c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);});}
 addEventListener('resize',resize);resize();
 
 /* ---------- sound (synthesised, no files) ---------- */
@@ -155,17 +155,21 @@ function drum(){for(var i=0;i<26;i++)tone(90+Math.random()*30,.09,'square',.10,i
 var DBP=new Promise(function(res){try{var r=indexedDB.open('ahgpc-race',1);r.onupgradeneeded=function(){r.result.createObjectStore('t');};r.onsuccess=function(){res(r.result);};r.onerror=function(){res(null);};}catch(e){res(null);}});
 function idbGet(k){return DBP.then(function(db){if(!db)return null;return new Promise(function(r){try{var q=db.transaction('t').objectStore('t').get(k);q.onsuccess=function(){r(q.result||null);};q.onerror=function(){r(null);};}catch(e){r(null);}});});}
 function idbPut(k,v){DBP.then(function(db){if(db)try{db.transaction('t','readwrite').objectStore('t').put(v,k);}catch(e){}});}
-function tileUrl(kind,z,x,y){return kind!=='dem'?'https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/'+z+'/'+x+'/'+y+'.webp?api='+LINZ_KEY:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png';}
+function tileUrl(kind,z,x,y){return kind==='img3'?'https://basemaps.linz.govt.nz/v1/tiles/aerial/WebMercatorQuad/'+z+'/'+x+'/'+y+'.webp?api='+LINZ_KEY:'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/'+z+'/'+x+'/'+y+'.png';}
 /* LINZ paints the sea pale blue: repaint it deep blue so the coast reads properly */
 function fixSea(buf){return createImageBitmap(new Blob([buf])).then(function(bm){var c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0);var im=g.getImageData(0,0,c.width,c.height),d=im.data,n=0,wh=0;for(var j=0;j<d.length;j+=16){if(d[j]>243&&d[j+1]>243&&d[j+2]>243)wh++;}wh=wh>d.length/16*.25;for(var i=0;i<d.length;i+=4){if(wh&&d[i]>243&&d[i+1]>243&&d[i+2]>243){d[i]=10;d[i+1]=42;d[i+2]=68;n++;continue;}if(d[i]>148&&d[i]<220&&d[i+1]>196&&d[i+1]<238&&d[i+2]>208&&d[i+2]<246&&d[i+1]-d[i]>=9&&d[i+2]>d[i+1]){d[i]=10;d[i+1]=42;d[i+2]=68;n++;}}if(!n)return buf;g.putImageData(im,0,0);return new Promise(function(res){c.toBlob(function(b){if(!b){res(buf);return;}b.arrayBuffer().then(res,function(){res(buf);});},'image/webp',0.92);});}).catch(function(){return buf;});}
 var gate=Promise.resolve();function slow(fn){var p=gate.then(fn);gate=p.then(function(){return new Promise(function(r){setTimeout(r,125);});},function(){});return p;}
-function getTile(kind,z,x,y,polite){var k=kind+'/'+z+'/'+x+'/'+y;return idbGet(k).then(function(b){if(b)return b;var go=function(){return fetch(tileUrl(kind,z,x,y)).then(function(r){if(!r.ok)throw new Error('tile '+r.status);return r.arrayBuffer();}).then(function(buf){return kind==='dem'?buf:fixSea(buf);}).then(function(buf){idbPut(k,buf);return buf;});};return polite?slow(go):go();});}
+function getTile(kind,z,x,y,polite){var k=kind+'/'+z+'/'+x+'/'+y;return idbGet(k).then(function(b){if(b)return b;var go=function(){return fetch(tileUrl(kind,z,x,y)).then(function(r){if(!r.ok)throw new Error('tile '+r.status);return r.arrayBuffer();}).then(function(buf){return kind!=='img3'?fixDem(buf):fixSea(buf);}).then(function(buf){idbPut(k,buf);return buf;});};return polite?slow(go):go();});}
+/* the free height data has the odd one-pixel spike on the coast: flatten those */
+function fixDem(buf){return createImageBitmap(new Blob([buf]),{premultiplyAlpha:'none',colorSpaceConversion:'none'}).then(function(bm){var w=bm.width,h=bm.height,c=document.createElement('canvas');c.width=w;c.height=h;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0);var im=g.getImageData(0,0,w,h),d=im.data,n=0;function el(i){return d[i]*256+d[i+1]+d[i+2]/256-32768;}
+  for(var y=0;y<h;y++)for(var x=0;x<w;x++){var i=(y*w+x)*4,e0=el(i),a=x>=2?el(i-8):(x<w-2?el(i+8):e0),b=y>=2?el(i-8*w):(y<h-2?el(i+8*w):e0),m=Math.min(a,b);if(e0>m+220||e0>760){var v=Math.max(0,Math.min(m,760))+32768;d[i]=Math.floor(v/256);d[i+1]=Math.floor(v%256);d[i+2]=0;d[i+3]=255;n++;}}
+  if(!n)return buf;g.putImageData(im,0,0);return new Promise(function(res){c.toBlob(function(bl){if(!bl){res(buf);return;}bl.arrayBuffer().then(res,function(){res(buf);});},'image/png');});}).catch(function(){return buf;});}
 function t2x(lo,z){return (lo+180)/360*Math.pow(2,z);}
 function t2y(la,z){var r=la*Math.PI/180;return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*Math.pow(2,z);}
 
 /* ---------- ground height under every track point (for "how low did they get") ---------- */
 var DEMZ=12,dem={};
-function demTile(x,y){var k=x+'/'+y;if(dem[k])return dem[k];return dem[k]=getTile('dem',DEMZ,x,y).then(function(buf){return createImageBitmap(new Blob([buf]));}).then(function(bm){var c=document.createElement('canvas');c.width=c.height=256;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,256,256);return g.getImageData(0,0,256,256).data;}).catch(function(){return null;});}
+function demTile(x,y){var k=x+'/'+y;if(dem[k])return dem[k];return dem[k]=getTile('dem2',DEMZ,x,y).then(function(buf){return createImageBitmap(new Blob([buf]));}).then(function(bm){var c=document.createElement('canvas');c.width=c.height=256;var g=c.getContext('2d',{willReadFrequently:true});g.drawImage(bm,0,0,256,256);return g.getImageData(0,0,256,256).data;}).catch(function(){return null;});}
 function ground(la,lo){var fx_=t2x(lo,DEMZ),fy=t2y(la,DEMZ),x=Math.floor(fx_),y=Math.floor(fy);return demTile(x,y).then(function(d){if(!d)return null;var px=Math.min(255,Math.floor((fx_-x)*256)),py=Math.min(255,Math.floor((fy-y)*256)),i=(py*256+px)*4;return Math.max(0,d[i]*256+d[i+1]+d[i+2]/256-32768);});}
 function loadGround(){var jobs=[];P.forEach(function(p){p.gnd=[];p.la.forEach(function(la,i){jobs.push(ground(la,p.lo[i]).then(function(g){p.gnd[i]=g;}));});});
   return Promise.all(jobs).then(function(){var ok=P.every(function(p){return p.gnd.every(function(g){return g!==null&&g!==undefined;});});if(ok){P.forEach(function(p){p.agl=p.alt.map(function(a,i){return Math.max(0,a-p.gnd[i]);});p.gz=p.gnd.map(function(g,i){return maplibregl.MercatorCoordinate.fromLngLat([p.lo[i],p.la[i]],g*EX).z;});});moments();}st.ground=ok;return ok;});}
@@ -226,7 +230,7 @@ function drawOverlay(){var g=cx,t=st.mode==='intro'?0:st.t,now=performance.now()
   /* shadows of the tracks on the ground, then the tracks in the air */
   g.lineJoin='round';g.lineCap='round';
   ord.forEach(function(p){if(!p.gz)return;var n=cur[p.id].a.i;g.strokeStyle='rgba(0,0,0,.38)';g.lineWidth=3;g.beginPath();var on=false;for(var i=0;i<=n;i++){var q=prj(p.mx[i],p.my[i],p.gz[i]);if(!q){on=false;continue;}on?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);on=true;}var e=cur[p.id].gq;if(e&&on)g.lineTo(e[0],e[1]);g.stroke();});
-  ord.forEach(function(p){var n=cur[p.id].a.i;g.strokeStyle=p.col;g.lineWidth=p.id===st.lead?5:3.4;g.shadowColor=p.col;g.shadowBlur=12;g.beginPath();var on=false;for(var i=0;i<=n;i++){var q=prj(p.mx[i],p.my[i],p.mz[i]);if(!q){on=false;continue;}on?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);on=true;}var e=cur[p.id].q;if(e&&on&&!cur[p.id].a.done)g.lineTo(e[0],e[1]);g.stroke();g.shadowBlur=0;});
+  ord.forEach(function(p){var n=cur[p.id].a.i;g.strokeStyle=p.col;g.lineWidth=p.id===st.lead?5:3.4;g.shadowColor=p.col;g.shadowBlur=p.id===st.lead?12:0;g.beginPath();var on=false;for(var i=0;i<=n;i++){var q=prj(p.mx[i],p.my[i],p.mz[i]);if(!q){on=false;continue;}on?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);on=true;}var e=cur[p.id].q;if(e&&on&&!cur[p.id].a.done)g.lineTo(e[0],e[1]);g.stroke();g.shadowBlur=0;});
   /* gliders */
   ord.forEach(function(p){var c=cur[p.id],a=c.a,q=c.q,gq=c.gq,ld=t>=p.dur;if(!q)return;var warn=p.warn&&t<p.warn&&!ld,k=1.15;
     if(!ld&&gq){g.strokeStyle='rgba(255,255,255,.55)';g.lineWidth=1.5;g.setLineDash([3,4]);g.beginPath();g.moveTo(q[0],q[1]);g.lineTo(gq[0],gq[1]);g.stroke();g.setLineDash([]);g.fillStyle='rgba(0,0,0,.55)';g.beginPath();g.ellipse(gq[0],gq[1],9*k,4*k,0,0,7);g.fill();}
@@ -282,15 +286,15 @@ function reset(){st.t=0;st.mode='intro';st.landed={};st.lead=null;st.points=fals
 addEventListener('keydown',function(e){var k=e.key.toLowerCase();if(k===' '){st.paused=!st.paused;e.preventDefault();}else if(k==='f'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();}else if(k==='r')reset();else if(k==='m'){st.sound=!st.sound;say(st.sound?'Sound on':'Sound off');}else if(k==='s'&&st.mode==='race'){st.t=BYID.evan.dur+1;}else if(k==='enter'&&st.mode==='intro')startCount();});
 
 /* ---------- save the map for offline use ---------- */
-function presave(){var list=[],bb=[-36.56,-35.92,174.16,174.80];[10,11,12,13].forEach(function(z){for(var x=Math.floor(t2x(bb[2],z));x<=Math.floor(t2x(bb[3],z));x++)for(var y=Math.floor(t2y(bb[1],z));y<=Math.floor(t2y(bb[0],z));y++){list.push(['img3',z,x,y]);if(z<=12)list.push(['dem',z,x,y]);}});
-  var done=0,bad=0,S=$('mapst');function next(){if(!list.length){S.textContent=bad?('Map: '+(done-bad)+' of '+done+' pieces saved. Needs internet for the rest.'):'Map saved on this computer: the race will now run without internet.';return;}var j=list.shift();getTile(j[0],j[1],j[2],j[3],j[0]!=='dem').then(function(){done++;},function(){done++;bad++;}).then(function(){S.textContent='Saving map for offline: '+done+' of '+(done+list.length);next();});}
+function presave(){var list=[],bb=[-36.56,-35.92,174.16,174.80];[10,11,12,13].forEach(function(z){for(var x=Math.floor(t2x(bb[2],z));x<=Math.floor(t2x(bb[3],z));x++)for(var y=Math.floor(t2y(bb[1],z));y<=Math.floor(t2y(bb[0],z));y++){list.push(['img3',z,x,y]);if(z<=12)list.push(['dem2',z,x,y]);}});
+  var done=0,bad=0,S=$('mapst');function next(){if(!list.length){S.textContent=bad?('Map: '+(done-bad)+' of '+done+' pieces saved. Needs internet for the rest.'):'Map saved on this computer: the race will now run without internet.';return;}var j=list.shift();getTile(j[0],j[1],j[2],j[3],j[0]==='img3').then(function(){done++;},function(){done++;bad++;}).then(function(){S.textContent='Saving map for offline: '+done+' of '+(done+list.length);next();});}
   next();next();next();}
 
 /* ---------- start-up ---------- */
 function init(data){D=data;P=D.P;BYID={};P.forEach(function(p){BYID[p.id]=p;p.first=p.name.split(' ')[0];});buildBoard();buildGrid();prep();
   maplibregl.addProtocol('rc',function(params){var m=params.url.match(/^rc:\/\/(\w+)\/(\d+)\/(\d+)\/(\d+)/);return getTile(m[1],+m[2],+m[3],+m[4]).then(function(buf){return{data:buf};});});
-  map=new maplibregl.Map({container:'map',interactive:false,attributionControl:false,fadeDuration:0,maxPitch:80,center:[174.5855,-36.4711],zoom:11.6,pitch:62,bearing:-8,
-    style:{version:8,sources:{sat:{type:'raster',tiles:['rc://img3/{z}/{x}/{y}'],tileSize:256,minzoom:5,maxzoom:15},dem:{type:'raster-dem',tiles:['rc://dem/{z}/{x}/{y}'],tileSize:256,encoding:'terrarium',maxzoom:12}},
+  map=new maplibregl.Map({container:'map',pixelRatio:Math.min(1.25,window.devicePixelRatio||1),interactive:false,attributionControl:false,fadeDuration:0,maxPitch:80,center:[174.5855,-36.4711],zoom:11.6,pitch:62,bearing:-8,
+    style:{version:8,sources:{sat:{type:'raster',tiles:['rc://img3/{z}/{x}/{y}'],tileSize:256,minzoom:5,maxzoom:15},dem:{type:'raster-dem',tiles:['rc://dem2/{z}/{x}/{y}'],tileSize:256,encoding:'terrarium',maxzoom:12}},
       layers:[{id:'bg',type:'background',paint:{'background-color':'#0a1c2c'}},{id:'sat',type:'raster',source:'sat',paint:{'raster-saturation':0.15,'raster-contrast':0.08}}],terrain:{source:'dem',exaggeration:EX}}});
   map.on('style.load',function(){if(map.getLayer('cap'))return;map.addLayer({id:'cap',type:'custom',renderingMode:'3d',render:function(gl,matrix){M=matrix;drawOverlay();}});});
   map.on('error',function(){});
