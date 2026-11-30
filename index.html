@@ -2398,15 +2398,16 @@ function nice(c){return String(c||'').replace(/\|/g,', ');}
 function kiosk(on){S.kiosk=on;try{on?sessionStorage.setItem('agmkiosk','1'):sessionStorage.removeItem('agmkiosk');}catch(e){}if(on)go('desk');else navRender();}
 function navRender(){var n=document.getElementById('nav');n.textContent='';
   if(S.kiosk){n.appendChild(el('span',{style:'color:#fff;padding:8px 4px;font-weight:bold',text:'Member sign-in'}));n.appendChild(el('button',{class:'navb',style:'margin-left:auto;opacity:.6',text:'Unlock',onclick:function(){var p=prompt('Admin PIN to unlock this screen');if(p===null)return;if(p.trim()===PIN)kiosk(false);else toast('Wrong PIN');}}));return;}var adminPg=['desk','list','elect','chair','tickets','qr'].indexOf(S.page)>=0,pin=hasPin(),open=S.adminOpen||adminPg;
-  var items=[['vote','Vote'],['motions','Motions'],['cands','Who is standing']];if(open)items=items.concat([['desk','Sign-in desk',1],['list','Member list',1],['elect','Elections',2],['chair','Chair and tally',2],['tickets','Print tickets',3],['qr','Screen QR',1]].filter(function(it){return !(pin&&S.role)||it[2]<=S.role;}));
+  var items=[['vote','Vote'],['motions','Motions'],['cands','Who is standing'],['papers','Papers']];if(open)items=items.concat([['desk','Sign-in desk',1],['list','Member list',1],['elect','Elections',2],['chair','Chair and tally',2],['tickets','Print tickets',3],['qr','Screen QR',1]].filter(function(it){return !(pin&&S.role)||it[2]<=S.role;}));
   items.forEach(function(it){n.appendChild(el('button',{class:'navb'+(S.page===it[0]?' on':''),text:it[1],onclick:function(){go(it[0]);}}));});
   if(pin&&S.page==='desk')n.appendChild(el('button',{class:'navb',text:'Lock to sign-in only',onclick:function(){kiosk(true);}}));
   if(!open)n.appendChild(el('button',{class:'navb',text:'Admin',onclick:function(){S.adminOpen=true;navRender();}}));
   else n.appendChild(el('button',{class:'navb',text:pin?'Lock admin':'Close admin',onclick:function(){PIN='';S.role=0;S.pins=null;try{sessionStorage.removeItem('agmpin');}catch(e){}S.adminOpen=false;go('vote');}}));}
-function go(pg){if(S.kiosk&&hasPin())pg='desk';else if(S.kiosk){S.kiosk=false;}if((pg==='vote'||pg==='motions'||pg==='cands')&&!hasPin())S.adminOpen=false;S.page=pg;S.deskBuilt=false;stopPoll();modal();navRender();var sub=document.getElementById('sub');app.textContent='';app.appendChild(el('div',{class:'card',text:'Loading…'}));
+function go(pg){if(S.kiosk&&hasPin())pg='desk';else if(S.kiosk){S.kiosk=false;}if((pg==='vote'||pg==='motions'||pg==='cands'||pg==='papers')&&!hasPin())S.adminOpen=false;S.page=pg;S.deskBuilt=false;stopPoll();modal();navRender();var sub=document.getElementById('sub');app.textContent='';app.appendChild(el('div',{class:'card',text:'Loading…'}));
   if(pg==='desk'){sub.textContent='Sign-in desk';gate('Sign-in desk',function(){return deskLoad().then(navRender);});}
   else if(pg==='chair'){sub.textContent='Chair: votes and tally';gate('Chair and tally',function(){return chairLoad().then(function(){navRender();if(!S.cp)S.cp=setInterval(function(){if(S.page==='chair'&&!document.hidden&&document.getElementById('modal').style.display!=='block'&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))call('tally').then(function(r){if(S.page==='chair')chairSet(r);},function(){});},6000);});});}
   else if(pg==='list'){sub.textContent='Member list';gate('Member list',function(){return listLoad().then(navRender);});}
+  else if(pg==='papers'){sub.textContent='Papers';papersPage();}
   else if(pg==='cands'){sub.textContent='Who is standing';candsPage();}
   else if(pg==='elect'){sub.textContent='Elections';gate('Elections',function(){return elLoad().then(navRender);});}
   else if(pg==='tickets'){sub.textContent='Voting tickets';gate('Voting tickets',function(){return ticketsLoad().then(navRender);});}
@@ -2560,6 +2561,14 @@ function pinsCard(){
     c.appendChild(el('div',{class:'row',style:'margin-top:8px'},[el('span',{text:'Desk helper PIN: sign-in desk and member list only'}),d]));
     c.appendChild(el('div',{class:'row',style:'margin-top:10px'},[el('button',{class:'ghost fix',text:'Save helper PINs',onclick:function(e){busy(e.target,function(){return call('pins',{set:1,chairPin:a.value,deskPin:d.value}).then(function(r){S.pins=r;toast('Helper PINs saved');});});}})]));}
   if(S.pins)fill(S.pins);else call('pins',{}).then(fill,function(){});
+}
+
+/* ---------- papers (public) ---------- */
+var PAPERS=[['Financial statements, year ended 30 September 2026','Profit and loss, balance sheet, changes in equity, asset schedule and notes. Compiled by Sothertons Chartered Accountants; not audited or reviewed. The full signed copy, with the compilation report, is available at the meeting.','AHGPC-Financial-Statements-FYE-30-Sep-2026.pdf'],
+  ['Minutes of the 2025 AGM (corrected)','The 2025 minutes marked up with the corrections to be confirmed at this meeting.','AHGPC-AGM-2025-Minutes-corrected.pdf']];
+function papersPage(){app.textContent='';
+  app.appendChild(el('div',{class:'card'},[el('h2',{text:'Papers for the meeting'}),el('div',{class:'formal',text:'Tap a paper to open it. The seven motions are on the Motions page and the nominations are on the Who is standing page.'})]));
+  PAPERS.forEach(function(p){app.appendChild(el('div',{class:'card'},[el('h2',{text:p[0]}),el('div',{class:'sum',text:p[1]}),el('a',{href:'https://tony-aria-reyna.github.io/ahgpc-agm/papers/'+p[2],target:'_blank',rel:'noopener',style:'display:inline-block;margin-top:10px;padding:12px 18px;border-radius:8px;background:#F5A623;color:#0D1117;font-weight:bold;text-decoration:none',text:'Open (PDF)'})]));});
 }
 
 /* ---------- who is standing (public) ---------- */
