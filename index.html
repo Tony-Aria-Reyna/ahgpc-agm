@@ -2398,15 +2398,16 @@ function nice(c){return String(c||'').replace(/\|/g,', ');}
 function kiosk(on){S.kiosk=on;try{on?sessionStorage.setItem('agmkiosk','1'):sessionStorage.removeItem('agmkiosk');}catch(e){}if(on)go('desk');else navRender();}
 function navRender(){var n=document.getElementById('nav');n.textContent='';
   if(S.kiosk){n.appendChild(el('span',{style:'color:#fff;padding:8px 4px;font-weight:bold',text:'Member sign-in'}));n.appendChild(el('button',{class:'navb',style:'margin-left:auto;opacity:.6',text:'Unlock',onclick:function(){var p=prompt('Admin PIN to unlock this screen');if(p===null)return;if(p.trim()===PIN)kiosk(false);else toast('Wrong PIN');}}));return;}var adminPg=['desk','list','elect','chair','tickets','qr'].indexOf(S.page)>=0,pin=hasPin(),open=S.adminOpen||adminPg;
-  var items=[['vote','Vote'],['motions','Motions']];if(open)items=items.concat([['desk','Sign-in desk',1],['list','Member list',1],['elect','Elections',2],['chair','Chair and tally',2],['tickets','Print tickets',3],['qr','Screen QR',1]].filter(function(it){return !(pin&&S.role)||it[2]<=S.role;}));
+  var items=[['vote','Vote'],['motions','Motions'],['cands','Who is standing']];if(open)items=items.concat([['desk','Sign-in desk',1],['list','Member list',1],['elect','Elections',2],['chair','Chair and tally',2],['tickets','Print tickets',3],['qr','Screen QR',1]].filter(function(it){return !(pin&&S.role)||it[2]<=S.role;}));
   items.forEach(function(it){n.appendChild(el('button',{class:'navb'+(S.page===it[0]?' on':''),text:it[1],onclick:function(){go(it[0]);}}));});
   if(pin&&S.page==='desk')n.appendChild(el('button',{class:'navb',text:'Lock to sign-in only',onclick:function(){kiosk(true);}}));
   if(!open)n.appendChild(el('button',{class:'navb',text:'Admin',onclick:function(){S.adminOpen=true;navRender();}}));
   else n.appendChild(el('button',{class:'navb',text:pin?'Lock admin':'Close admin',onclick:function(){PIN='';S.role=0;S.pins=null;try{sessionStorage.removeItem('agmpin');}catch(e){}S.adminOpen=false;go('vote');}}));}
-function go(pg){if(S.kiosk&&hasPin())pg='desk';else if(S.kiosk){S.kiosk=false;}if((pg==='vote'||pg==='motions')&&!hasPin())S.adminOpen=false;S.page=pg;S.deskBuilt=false;stopPoll();modal();navRender();var sub=document.getElementById('sub');app.textContent='';app.appendChild(el('div',{class:'card',text:'Loading…'}));
+function go(pg){if(S.kiosk&&hasPin())pg='desk';else if(S.kiosk){S.kiosk=false;}if((pg==='vote'||pg==='motions'||pg==='cands')&&!hasPin())S.adminOpen=false;S.page=pg;S.deskBuilt=false;stopPoll();modal();navRender();var sub=document.getElementById('sub');app.textContent='';app.appendChild(el('div',{class:'card',text:'Loading…'}));
   if(pg==='desk'){sub.textContent='Sign-in desk';gate('Sign-in desk',function(){return deskLoad().then(navRender);});}
   else if(pg==='chair'){sub.textContent='Chair: votes and tally';gate('Chair and tally',function(){return chairLoad().then(function(){navRender();if(!S.cp)S.cp=setInterval(function(){if(S.page==='chair'&&!document.hidden&&document.getElementById('modal').style.display!=='block'&&!(document.activeElement&&/INPUT|SELECT/.test(document.activeElement.tagName)))call('tally').then(function(r){if(S.page==='chair')chairSet(r);},function(){});},6000);});});}
   else if(pg==='list'){sub.textContent='Member list';gate('Member list',function(){return listLoad().then(navRender);});}
+  else if(pg==='cands'){sub.textContent='Who is standing';candsPage();}
   else if(pg==='elect'){sub.textContent='Elections';gate('Elections',function(){return elLoad().then(navRender);});}
   else if(pg==='tickets'){sub.textContent='Voting tickets';gate('Voting tickets',function(){return ticketsLoad().then(navRender);});}
   else if(pg==='qr'){sub.textContent='Scan to vote';qrPage();}
@@ -2561,6 +2562,21 @@ function pinsCard(){
   if(S.pins)fill(S.pins);else call('pins',{}).then(fill,function(){});
 }
 
+/* ---------- who is standing (public) ---------- */
+function candsPage(){
+  app.textContent='';app.appendChild(el('div',{class:'card',text:'Loading…'}));
+  call('candidates').then(function(E){setMode(E.mode);if(S.page!=='cands')return;app.textContent='';
+    app.appendChild(el('div',{class:'card'},[el('h2',{text:'Election of officers and committee for 2026–27'}),
+      el('div',{class:'sum',text:'The committee is five officers plus '+E.min+' to '+E.max+' other members. These are the nominations received so far. More can be made from the floor on the night: any current member can stand, proposed by another member or self-nominated.'}),
+      el('div',{class:'formal',text:'Each position is decided by a majority vote of members present. Only current (renewed) members can vote or stand.'})]));
+    E.positions.forEach(function(pos){var a=E.nominees.filter(function(n){return n.pos===pos;}),cm=pos==='Committee';
+      var c=el('div',{class:'card'},[el('div',{class:'row'},[el('h2',{text:cm?'Committee members':pos}),el('span',{class:'chip fix '+(a.length?'c-gold':'c-bad'),text:cm?(a.length+' standing for up to '+E.max+' seats'):(a.length===1?'1 nominee':a.length+' nominees')})])]);
+      if(!a.length)c.appendChild(el('div',{class:'formal',text:'No nomination yet. Nominations will be called from the floor.'}));
+      a.forEach(function(n){c.appendChild(el('div',{style:'padding:10px 0;border-top:1px solid #eee'},[el('b',{style:'font-size:17px',text:n.name}),el('div',{class:'formal',text:(n.floor?'Nominated from the floor. ':'')+(/again|self/i.test(n.by)?n.by:'Proposed by '+n.by.replace(/\s*\(.*\)$/,''))}),n.bio?el('div',{style:'margin-top:6px',text:n.bio}):null]));});
+      app.appendChild(c);});
+  },function(e){app.textContent='';app.appendChild(el('div',{class:'card'},[el('div',{class:'msg e',text:e.message})]));});
+}
+
 /* ---------- elections (admin) ---------- */
 function elLoad(){return call('elections').then(elSet);}
 function elSet(r){setMode(r.mode);S.el=r;elRender();}
@@ -2582,7 +2598,7 @@ function elRender(){
     all.forEach(function(x){var w=x.status==='WITHDRAWN';
       tb.appendChild(el('tr',{},[el('td',{},[el('b',{text:x.name,style:w?'text-decoration:line-through':''}),el('div',{class:'formal',text:x.src+(w?' · withdrawn':'')})]),el('td',{text:x.by}),
         el('td',{},[el('span',{class:'chip '+(x.member==='CURRENT'?'c-ok':'c-bad'),text:x.member==='CURRENT'?'Current':x.member==='NOT RENEWED'?'Not renewed':'Not on list'}),x.here?el('span',{class:'chip c-g',style:'margin-left:4px',text:'Signed in'}):null]),
-        el('td',{class:'noprint'},[el('button',{class:'ghost sm',text:w?'Restore':'Withdraw',onclick:function(e){busy(e.target,function(){return call('nomSet',{id:x.id,status:w?'':'WITHDRAWN'}).then(elSet);});}})])]));});
+        el('td',{class:'noprint'},[el('button',{class:'ghost sm',style:'margin-right:4px',text:x.bio?'Edit statement':'Add statement',onclick:function(){var t=prompt('Short statement for '+x.name+' (shown to members on the Who is standing page; leave empty to clear)',x.bio||'');if(t===null)return;call('nomSet',{id:x.id,bio:t}).then(elSet,function(e){toast(e.message);});}}),el('button',{class:'ghost sm',text:w?'Restore':'Withdraw',onclick:function(e){busy(e.target,function(){return call('nomSet',{id:x.id,status:w?'':'WITHDRAWN'}).then(elSet);});}})])]));});
     var nn=el('input',{placeholder:'Nominee from the floor'}),nb=el('input',{placeholder:'Proposed by (or Self)'});
     var bl=E.ballots.filter(function(b){return b.pos===pos;});
     app.appendChild(el('div',{class:'card'},[el('h2',{text:cm?'Committee Members ('+E.min+' to '+E.max+' seats)':pos}),all.length?tb:null,el('div',{class:cls,text:msg}),
