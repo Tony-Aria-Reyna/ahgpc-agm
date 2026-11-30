@@ -2395,9 +2395,16 @@ function motionsPage(){app.textContent='';app.appendChild(el('div',{class:'card'
 function hasPin(){try{return !!(PIN||sessionStorage.getItem('agmpin'));}catch(e){return !!PIN;}}
 function isEl(m){return m.rule==='MOST_VOTES'||/^MULTI_/.test(m.rule||'');}
 function nice(c){return String(c||'').replace(/\|/g,', ');}
+function pinAsk(msg,cb){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(13,17,23,.75);z-index:9999;display:flex;align-items:flex-start;justify-content:center;padding-top:18vh';
+  var inp=el('input',{type:'password',inputmode:'numeric',autocomplete:'off',style:'width:100%;font-size:26px;padding:12px;letter-spacing:6px;text-align:center;border:2px solid #F5A623;border-radius:8px;box-sizing:border-box'});
+  function done(v){if(o.parentNode)o.parentNode.removeChild(o);if(v!==null)cb(v);}
+  var box=el('div',{style:'background:#fff;border-radius:12px;padding:22px;width:min(420px,88vw);box-shadow:0 10px 40px rgba(0,0,0,.4)'},[el('div',{style:'font-weight:bold;font-size:18px;margin-bottom:14px;color:#0D1117',text:msg}),inp,
+    el('div',{style:'display:flex;gap:10px;justify-content:flex-end;margin-top:16px'},[el('button',{class:'ghost',text:'Cancel',onclick:function(){done(null);}}),el('button',{text:'Unlock',onclick:function(){done(inp.value);}})])]);
+  inp.addEventListener('keydown',function(e){if(e.key==='Enter')done(inp.value);if(e.key==='Escape')done(null);});
+  o.appendChild(box);document.body.appendChild(o);setTimeout(function(){inp.focus();},50);}
 function kiosk(on){S.kiosk=on;try{on?sessionStorage.setItem('agmkiosk','1'):sessionStorage.removeItem('agmkiosk');}catch(e){}if(on)go('desk');else navRender();}
 function navRender(){var n=document.getElementById('nav');n.textContent='';
-  if(S.kiosk){n.appendChild(el('span',{style:'color:#fff;padding:8px 4px;font-weight:bold',text:'Member sign-in'}));n.appendChild(el('button',{class:'navb',style:'margin-left:auto;opacity:.6',text:'Unlock',onclick:function(){var p=prompt('Admin PIN to unlock this screen');if(p===null)return;if(p.trim()===PIN)kiosk(false);else toast('Wrong PIN');}}));return;}var adminPg=['desk','list','elect','chair','tickets','qr'].indexOf(S.page)>=0,pin=hasPin(),open=S.adminOpen||adminPg;
+  if(S.kiosk){n.appendChild(el('span',{style:'color:#fff;padding:8px 4px;font-weight:bold',text:'Member sign-in'}));n.appendChild(el('button',{class:'navb',style:'margin-left:auto;opacity:.6',text:'Unlock',onclick:function(){pinAsk('Admin PIN to unlock this screen',function(p){if(p.trim()===PIN)kiosk(false);else toast('Wrong PIN');});}}));return;}var adminPg=['desk','list','elect','chair','tickets','qr'].indexOf(S.page)>=0,pin=hasPin(),open=S.adminOpen||adminPg;
   var items=[['vote','Vote'],['motions','Motions'],['cands','Who is standing'],['papers','Papers']];if(open)items=items.concat([['desk','Sign-in desk',1],['list','Member list',1],['elect','Elections',2],['chair','Chair and tally',2],['tickets','Print tickets',3],['qr','Screen QR',1]].filter(function(it){return !(pin&&S.role)||it[2]<=S.role;}));
   items.forEach(function(it){n.appendChild(el('button',{class:'navb'+(S.page===it[0]?' on':''),text:it[1],onclick:function(){go(it[0]);}}));});
   if(pin&&S.page==='desk')n.appendChild(el('button',{class:'navb',text:'Lock to sign-in only',onclick:function(){kiosk(true);}}));
