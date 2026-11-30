@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AHGPC AGM 2026</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0D1117">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AHGPC AGM">
 <style>
 :root{--gold:#F5A623;--dark:#0D1117;--lg:#FEF3D7;--mg:#FDEAB0;--line:#d9d4c7;--ok:#1a7f4b;--bad:#b3261e;--ink:#1b1f24;--mute:#5d6570}
 *{box-sizing:border-box}
@@ -2500,10 +2505,10 @@ function deskRender(){
   if(!q&&!S.kiosk)hits.reverse();
   if(!hits.length)S.listBox.appendChild(el('p',{class:'formal',text:q?'No match. Check the spelling, or use Add person.':'Start typing a name to sign someone in.'}));
   hits.slice(0,40).forEach(function(m){
-    var chip=m.status==='CURRENT'?el('span',{class:'chip c-ok',text:m.verified?'Current (renewal sighted)':'Current member'}):m.status==='GUEST'?el('span',{class:'chip c-g',text:'Guest, no vote'}):el('span',{class:'chip c-bad',text:'NOT RENEWED'});
+    var chip=m.status==='CURRENT'?el('span',{class:'chip c-ok',text:m.verified?'Current (renewal sighted)':'Current member'}):m.status==='GUEST'?el('span',{class:'chip c-g',text:'Guest, no vote'}):el('span',{class:'chip c-bad',text:m.status==='NOT RENEWING'?'NOT RENEWING THIS YEAR':'NOT RENEWED'});
     var act;
     if(m.signedIn)act=el('div',{class:'fix'},[el('span',{class:'chip c-gold',text:'Signed in '+m.signedIn}),S.kiosk?null:el('button',{class:'ghost sm',style:'margin-left:6px',text:'Undo',onclick:function(e){busy(e.target,function(){return call('signIn',{key:m.key,on:false}).then(deskSet);});}})]);
-    else if(m.status==='NOT RENEWED')act=el('button',{class:'bad fix',text:'Renew first',onclick:function(){renewFlow(m);}});
+    else if(m.status==='NOT RENEWED'||m.status==='NOT RENEWING')act=el('button',{class:'bad fix',text:'Renew first',onclick:function(){renewFlow(m);}});
     else act=el('button',{class:'ok fix',text:'Sign in',onclick:function(){signFlow(m);}});
     S.listBox.appendChild(el('div',{class:'person'},[el('div',{},[el('div',{class:'n',text:m.name}),el('small',{text:(m.id?'No. '+m.id+'  ':'')}),chip]),act]));
   });
@@ -2546,16 +2551,16 @@ function renewFlow(m){
 function listLoad(){return call('members').then(function(r){setMode(r.mode);S.members=r.members;S.lf=S.lf||'ALL';listRender();});}
 function listRender(msg){
   var M=S.members.slice().sort(function(a,b){return a.name.toLowerCase()<b.name.toLowerCase()?-1:1;}),q=(S.lq||'').toLowerCase();
-  var cnt={ALL:M.length,CURRENT:0,'NOT RENEWED':0,GUEST:0,IN:0,NOTED:0};M.forEach(function(m){cnt[m.status]=(cnt[m.status]||0)+1;if(m.signedIn)cnt.IN++;if(m.nonRenew)cnt.NOTED++;});
+  var cnt={ALL:0,CURRENT:0,'NOT RENEWED':0,'NOT RENEWING':0,GUEST:0,IN:0,NOTED:0};M.forEach(function(m){cnt[m.status]=(cnt[m.status]||0)+1;if(m.status!=='NOT RENEWING')cnt.ALL++;if(m.signedIn)cnt.IN++;if(m.nonRenew)cnt.NOTED++;});
   app.textContent='';
   var st=el('div',{class:'stats'});[[cnt.ALL,'On the list'],[cnt.CURRENT,'Current members'],[cnt['NOT RENEWED'],'Not renewed'],[cnt.IN,'Signed in']].forEach(function(x){st.appendChild(el('div',{class:'stat'},[el('b',{text:String(x[0])}),el('span',{text:x[1]})]));});app.appendChild(st);
   var inp=el('input',{type:'search',placeholder:'Filter by name',value:S.lq||''});inp.addEventListener('input',function(){S.lq=inp.value;var p=inp.selectionStart;listRender();var i=app.querySelector('input[type=search]');i.focus();i.setSelectionRange(p,p);});
-  var fb=el('div',{class:'row',style:'margin-top:8px'});[['ALL','All'],['CURRENT','Current'],['NOT RENEWED','Not renewed'],['IN','Signed in'],['GUEST','Guests'],['NOTED','Non-renewal reason recorded']].forEach(function(f){fb.appendChild(el('button',{class:(S.lf===f[0]?'gold':'ghost')+' sm fix',text:f[1]+' ('+(cnt[f[0]]||0)+')',onclick:function(){S.lf=f[0];listRender();}}));});
+  var fb=el('div',{class:'row',style:'margin-top:8px'});[['ALL','All'],['CURRENT','Current'],['NOT RENEWED','Not renewed'],['IN','Signed in'],['GUEST','Guests'],['NOT RENEWING','Not renewing this year'],['NOTED','Non-renewal reason recorded']].forEach(function(f){fb.appendChild(el('button',{class:(S.lf===f[0]?'gold':'ghost')+' sm fix',text:f[1]+' ('+(cnt[f[0]]||0)+')',onclick:function(){S.lf=f[0];listRender();}}));});
   var sync=el('button',{class:'ghost sm fix',text:'Check renewal emails now',onclick:function(){busy(sync,function(){return call('syncNow').then(function(r){S.members=r.members;var u=r.sync.updated,a=r.sync.added;listRender((u.length||a.length)?('Updated to current: '+u.concat(a.map(function(x){return x+' (added)';})).join(', ')):'No new renewals found. The list also updates by itself every minute.');});});}});
   app.appendChild(el('div',{class:'card noprint'},[el('div',{class:'row'},[inp,sync]),fb,msg?el('div',{class:'msg g',text:msg}):null,el('p',{class:'formal',text:(S.mode==='test'?'TEST list shown. ':'')+'Renewal emails from NZHGPA update the live list automatically every minute.'})]));
   var tb=el('table');tb.appendChild(el('tr',{},[el('th',{text:'Name'}),el('th',{text:'Status'}),el('th',{text:'Signed in'}),el('th',{text:'Note'}),el('th',{text:''})]));
-  M.filter(function(m){return (S.lf==='ALL'||(S.lf==='IN'?!!m.signedIn:S.lf==='NOTED'?!!m.nonRenew:m.status===S.lf))&&(!q||m.name.toLowerCase().indexOf(q)>=0);}).forEach(function(m){
-    tb.appendChild(el('tr',{},[el('td',{text:m.name}),el('td',{},[el('span',{class:'chip '+(m.status==='CURRENT'?'c-ok':m.status==='GUEST'?'c-g':'c-bad'),text:m.status==='CURRENT'?'Current':m.status==='GUEST'?'Guest':'Not renewed'})]),el('td',{text:m.signedIn||''}),el('td',{class:'formal',text:[m.hasId?'':'no PIN on file',m.verified?'renewal sighted '+m.verified:'',m.note||'',m.nonRenew?'NOT RENEWING: '+m.nonRenew:''].filter(String).join('; ')}),el('td',{class:'noprint'},[(S.role>=2&&m.status==='NOT RENEWED')?el('button',{class:'ghost sm',text:m.nonRenew?'Edit reason':'Not renewing?',onclick:function(){var t=prompt('Why is '+m.name+' not renewing? (leave empty to clear)',m.nonRenew||'');if(t===null)return;call('memberNote',{key:m.key,text:t}).then(function(r){S.members=r.members;listRender('Saved.');},function(e){toast(e.message);});}}):null])]));});
+  M.filter(function(m){return (S.lf==='ALL'?m.status!=='NOT RENEWING':(S.lf==='IN'?!!m.signedIn:S.lf==='NOTED'?!!m.nonRenew:m.status===S.lf))&&(!q||m.name.toLowerCase().indexOf(q)>=0);}).forEach(function(m){
+    tb.appendChild(el('tr',{},[el('td',{text:m.name}),el('td',{},[el('span',{class:'chip '+(m.status==='CURRENT'?'c-ok':m.status==='GUEST'?'c-g':'c-bad'),text:m.status==='CURRENT'?'Current':m.status==='GUEST'?'Guest':m.status==='NOT RENEWING'?'Not renewing':'Not renewed'})]),el('td',{text:m.signedIn||''}),el('td',{class:'formal',text:[m.hasId?'':'no PIN on file',m.verified?'renewal sighted '+m.verified:'',m.note||'',m.nonRenew?'NOT RENEWING: '+m.nonRenew:''].filter(String).join('; ')}),el('td',{class:'noprint'},[(S.role>=2&&m.status==='NOT RENEWED')?el('button',{class:'ghost sm',text:m.nonRenew?'Edit reason':'Not renewing?',onclick:function(){var t=prompt('Why is '+m.name+' not renewing? (leave empty to clear)',m.nonRenew||'');if(t===null)return;call('memberNote',{key:m.key,text:t}).then(function(r){S.members=r.members;listRender('Saved.');},function(e){toast(e.message);});}}):null])]));});
   app.appendChild(el('div',{class:'card'},[tb]));
   if(S.role>=2&&cnt.NOTED){var ta=el('textarea',{rows:'6'});ta.value=M.filter(function(m){return m.nonRenew;}).map(function(m){return m.name+': '+m.nonRenew;}).join('\n');app.appendChild(el('div',{class:'card noprint'},[el('h2',{text:'Non-renewal reasons ('+cnt.NOTED+')'}),ta,el('button',{class:'ghost',style:'margin-top:8px',text:'Copy',onclick:function(){ta.select();try{document.execCommand('copy');toast('Copied');}catch(e){}}})]));}
 }
