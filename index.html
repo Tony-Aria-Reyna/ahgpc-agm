@@ -2401,11 +2401,10 @@ function hasPin(){try{return !!(PIN||sessionStorage.getItem('agmpin'));}catch(e)
 function isEl(m){return m.rule==='MOST_VOTES'||/^MULTI_/.test(m.rule||'');}
 function nice(c){return String(c||'').replace(/\|/g,', ');}
 var INST=null;
-function instBar(ios){if(document.getElementById('instbar'))return;try{if(localStorage.getItem('agminst')==='no')return;}catch(e){}
-  if(S.kiosk||location.search.length>1)return;if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)return;
-  function close(rem){var b=document.getElementById('instbar');if(b)b.parentNode.removeChild(b);if(rem){try{localStorage.setItem('agminst','no');}catch(e){}}}
+function instBar(ios){if(document.getElementById('instbar'))return;  if(S.kiosk||location.search.length>1)return;if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)return;
+  function close(rem){var b=document.getElementById('instbar');if(b)b.parentNode.removeChild(b);}
   var kids=[el('div',{style:'flex:1;min-width:180px'},[el('b',{text:'Install the AHGPC AGM app'}),el('div',{style:'font-size:13px;opacity:.85;margin-top:2px',text:ios?'Tap the Share button, then "Add to Home Screen".':'Adds it to your home screen or desktop.'})])];
-  if(!ios)kids.push(el('button',{text:'Install',onclick:function(){if(!INST)return;INST.prompt();INST.userChoice.then(function(){INST=null;close(false);});}}));
+  if(!ios)kids.push(el('button',{text:'Install',onclick:function(){if(!INST)return;INST.prompt();INST.userChoice.then(function(c){if(c&&c.outcome==='accepted'){INST=null;close(false);}});}}));
   kids.push(el('button',{class:'ghost',style:'color:#fff;border-color:#fff',text:'Not now',onclick:function(){close(true);}}));
   document.body.appendChild(el('div',{id:'instbar',class:'noprint',style:'position:fixed;left:12px;right:12px;bottom:12px;z-index:9000;background:#0D1117;color:#fff;border:2px solid #F5A623;border-radius:12px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 30px rgba(0,0,0,.4)'},kids));}
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();INST=e;instBar(false);});
